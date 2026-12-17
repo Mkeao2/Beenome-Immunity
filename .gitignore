@@ -2,3 +2,34 @@
 .Rhistory
 .RData
 .Ruserdata
+
+# R temporary files and workspaces
+.RDataTmp*
+.Rapp.history
+
+# macOS system files
+.DS_Store
+__MACOSX/
+
+# Temporary R plots
+Rplot.pdf
+Rplots.pdf
+
+# Large ERA5 datasets
+Bee_ERA5Land/
+Bee_ERA5Land_Missing/
+
+# Large phenology datasets
+**/04_Bee_obs_GDD.csv
+**/02_BeeBDC_ready.csv
+**/03.5_bee_EarthEngine_input.csv
+**/05_Temperate_filtered_species.csv
+**/03_BeeBDC_Filtered.csv
+**/01_gbif_occurrences.csv
+**/BeeBDC_clean.csv
+
+# Large GBIF downloads
+verbatim.txt
+multimedia.txt
+0055940-260226173443078.zip
+gbif occurences.csv
