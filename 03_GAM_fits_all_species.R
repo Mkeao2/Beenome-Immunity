@@ -1159,10 +1159,24 @@ model_comparison <- list(
   DOY = doy_models
 ) %>%
   map_dfr(
-    ~ imap_dfr(.x, ~ glance(.x) %>% mutate(species = .y)),
+    ~ imap_dfr(.x, function(model, sp) {
+      s <- summary(model)
+      
+      tibble(
+        species = sp,
+        r.sq = s$r.sq,
+        dev.expl = s$dev.expl,
+        AIC = AIC(model),
+        BIC = BIC(model),
+        EDF = sum(model$edf),
+        n_bins = nobs(model)
+      )
+    }),
     .id = "Model"
   ) %>%
-  filter(species %in% intersect(names(gam_models), names(doy_models)))
+  filter(
+    species %in% intersect(names(gam_models), names(doy_models))
+  )
 
 View(model_comparison)
 
