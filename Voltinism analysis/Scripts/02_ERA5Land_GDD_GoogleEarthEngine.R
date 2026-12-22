@@ -57,7 +57,6 @@ fwrite(
 #----------------------------
 # Run in GEE!! https://code.earthengine.google.com/
 #----------------------------
-
 // ==========================================
   // 1. Settings
 // ==========================================
@@ -65,16 +64,32 @@ fwrite(
   var baseTemp = 5;
 var upperTemp = 30;
 
-var allObservations = ee.FeatureCollection(
-  'projects/YOUR-PROJECT-ID/assets/bee_observations'
-);
-
-// Change these to restrict processing to certain years
+// Years to process
 var firstYear = 1951;
 var lastYear = 2026;
 
-// Add years here if they are already fully processed
+// Add years here if already fully processed
 var skipYears = [];
+
+// Load observations and standardize property types
+var allObservations = ee.FeatureCollection(
+  'projects/black-pier-384118/assets/missing_gdd'
+)
+.filter(ee.Filter.notNull(['year', 'doy']))
+.map(function(feature) {
+  return feature.set({
+    'year': ee.Number.parse(
+      ee.String(feature.get('year'))
+    ),
+    'doy': ee.Number.parse(
+      ee.String(feature.get('doy'))
+    )
+  });
+})
+.filter(ee.Filter.gte('year', firstYear))
+.filter(ee.Filter.lte('year', lastYear))
+.filter(ee.Filter.gte('doy', 1))
+.filter(ee.Filter.lte('doy', 366));
 
 // ==========================================
   // 2. Load ERA5-Land
@@ -235,9 +250,9 @@ var gridTransform = [
       
       Export.table.toDrive({
         collection: results,
-        description: 'Bee_ERA5Land_GDD_' + year,
-        folder: 'Bee_ERA5Land',
-        fileNamePrefix: 'Bee_ERA5Land_GDD_' + year,
+        description: 'Bee_ERA5Land_GDD_Missing_' + year,
+        folder: 'Bee_ERA5Land_Missing',
+        fileNamePrefix: 'Bee_ERA5Land_GDD_Missing_' + year,
         fileFormat: 'CSV',
         selectors: [
           'row_id',
@@ -255,47 +270,79 @@ var gridTransform = [
   // 6. Identify and process all years
 // ==========================================
   
-  var years = allObservations
-.aggregate_histogram('year')
-.keys()
-.map(function(y) {
-  return ee.Number.parse(y);
-})
-.sort();
+  // Inspect the uploaded asset
+print('Total observations:', allObservations.size());
+print('First observation:', allObservations.first());
+print('Column names:', allObservations.first().propertyNames());
+print('ERA5-Land projection:', projection);
 
-years.evaluate(function(yearList) {
+// Remove observations with missing year or DOY
+var validObservations = allObservations.filter(
+  ee.Filter.notNull(['year', 'doy'])
+);
+
+// Retrieve unique years directly
+var years = validObservations
+.aggregate_array('year')
+.distinct();
+
+print('Raw years:', years);
+
+// Evaluate years on the client side
+years.evaluate(function(yearList, error) {
   
+  // Check for Earth Engine errors
+  if (error) {
+    print('Error retrieving years:', error);
+    return;
+  }
+  
+  if (!Array.isArray(yearList)) {
+    print('Invalid year list:', yearList);
+    return;
+  }
+  
+  // Convert years to numeric values
+  yearList = yearList.map(function(y) {
+    return Number(y);
+  });
+  
+  // Remove invalid and unwanted years
   yearList = yearList.filter(function(y) {
-    return y >= firstYear &&
-      y <= lastYear &&
-      skipYears.indexOf(y) === -1;
+    return isFinite(y) &&
+      Math.floor(y) === y &&
+        y >= firstYear &&
+        y <= lastYear &&
+        skipYears.indexOf(y) === -1;
+  });
+  
+  // Remove duplicates
+  yearList = yearList.filter(function(y, index, arr) {
+    return arr.indexOf(y) === index;
+  });
+  
+  // Sort numerically
+  yearList.sort(function(a, b) {
+    return a - b;
   });
   
   print('Years to process:', yearList);
   print('Number of export tasks:', yearList.length);
   
+  // Create annual export tasks
   yearList.forEach(function(year) {
     processYear(year);
   });
   
 });
 
-print('Total observations:', allObservations.size());
-print('ERA5-Land projection:', projection);
-
-
-
-#----------------------------
-# Import after downloading from google drive
-#----------------------------
-
 # ==========================================
 # 1. Load all Earth Engine results
 # ==========================================
 
 files <- list.files(
-  "Voltinism analysis/Source data files/ERA5Land_GEE/",
-  pattern = "^Bee_ERA5Land_GDD_.*\\.csv$",
+  "Voltinism analysis/Source data files/ERA5Land_GEE_missing/",
+  pattern = "^Bee_ERA5Land_Missing_GDD.*\\.csv$",
   full.names = TRUE
 )
 
